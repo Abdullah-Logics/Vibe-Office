@@ -1,0 +1,1712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vibe Office</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,300;0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        body { margin: 0; overflow: hidden; background-color: #0f0f1a; color: #e0e0e0; }
+        #canvas-container { width: 100vw; height: 100vh; display: block; z-index: 1; }
+        
+        /* Glass Panel */
+        .glass-panel {
+            background: rgba(30, 30, 45, 0.9);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            color: white;
+            transition: all 0.2s ease;
+        }
+        .glass-panel:hover {
+            border-color: rgba(139, 92, 246, 0.4);
+            transform: translateY(-2px);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+            color: white;
+            box-shadow: 0 4px 15px rgba(139, 92, 246, 0.3);
+            border: none;
+            transition: transform 0.1s;
+        }
+        .btn-primary:active { transform: scale(0.95); }
+
+        .btn-secondary {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: #d0d0d0;
+            transition: all 0.2s;
+        }
+        .btn-secondary:hover { background: rgba(255,255,255,0.2); color: white; }
+
+        /* Computer Screen UI */
+        .screen-container {
+            box-shadow: 0 0 120px rgba(139, 92, 246, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            background: #181825; 
+            position: relative;
+        }
+        
+        /* Grid Background for OS */
+        .bg-grid {
+            position: absolute; inset: 0;
+            background-image: linear-gradient(rgba(139, 92, 246, 0.08) 1px, transparent 1px),
+                              linear-gradient(90deg, rgba(139, 92, 246, 0.08) 1px, transparent 1px);
+            background-size: 40px 40px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .app-window {
+            position: absolute;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.7);
+            border: 1px solid rgba(255,255,255,0.1);
+            background: #1a1a2e;
+            animation: popIn 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 20; 
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.95); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(139, 92, 246, 0.4); border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(139, 92, 246, 0.7); }
+
+        input[type="color"] {
+            -webkit-appearance: none; border: none; width: 32px; height: 32px;
+            border-radius: 8px; overflow: hidden; cursor: pointer;
+        }
+        input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+        input[type="color"]::-webkit-color-swatch { border: none; }
+
+        input[type="text"], select, input[type="number"] {
+            background: rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 8px;
+            padding: 8px 12px;
+            color: white;
+            outline: none;
+        }
+        input[type="text"]:focus, select:focus, input[type="number"]:focus { border-color: #8b5cf6; }
+
+        .desktop-icon {
+            transition: all 0.2s;
+            border-radius: 12px;
+            position: relative;
+            z-index: 5;
+        }
+        .desktop-icon:hover { background: rgba(255,255,255,0.1); transform: translateY(-2px); }
+        
+        .pdf-page-wrapper {
+            position: relative;
+            margin-bottom: 24px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            background-color: white;
+            transition: transform 0.1s;
+            flex-shrink: 0; 
+        }
+        
+        .annotation-canvas {
+            position: absolute; top: 0; left: 0;
+            pointer-events: auto; touch-action: none; cursor: crosshair;
+        }
+        
+        /* Audio Highlight Styles */
+        .active-sentence { 
+            color: #e0e0e0; 
+            text-shadow: 0 0 15px rgba(139, 92, 246, 0.6);
+            background: linear-gradient(90deg, rgba(139, 92, 246, 0.1), transparent);
+            border-left: 3px solid #8b5cf6;
+            padding: 8px 12px;
+            border-radius: 0 8px 8px 0;
+            display: block;
+            margin-bottom: 12px;
+            transition: all 0.4s ease-out; 
+            transform: scale(1.02);
+        }
+        .inactive-sentence { 
+            color: #52525b; 
+            transition: color 0.5s; 
+            display: block;
+            margin-bottom: 8px;
+            padding: 4px 8px;
+            border-left: 3px solid transparent;
+            cursor: pointer;
+        }
+        .inactive-sentence:hover { color: #818cf8; background: rgba(255,255,255,0.02); }
+        
+        /* Visualizer Animation */
+        .visualizer-bar {
+            width: 4px;
+            background: #8b5cf6;
+            animation: soundWave 0s infinite ease-in-out;
+            border-radius: 2px;
+        }
+        @keyframes soundWave {
+            0%, 100% { height: 10px; opacity: 0.5; }
+            50% { height: 40px; opacity: 1; box-shadow: 0 0 10px #8b5cf6; }
+        }
+        .playing .visualizer-bar { animation-duration: 0.4s; }
+        
+        input[type=range] {
+            -webkit-appearance: none; width: 100%; background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 12px; width: 12px; border-radius: 50%;
+            background: #a78bfa; cursor: pointer; margin-top: -4px;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%; height: 4px; cursor: pointer; background: #3f3f46; border-radius: 2px;
+        }
+
+        /* Sticky Notes */
+        .sticky-note {
+            width: 180px;
+            height: 180px;
+            padding: 12px;
+            border-radius: 4px;
+            box-shadow: 2px 2px 10px rgba(0,0,0,0.3);
+            font-family: 'Kalam', cursive;
+            position: absolute;
+            z-index: 15;
+            transition: transform 0.2s, background-color 0.3s;
+            cursor: move;
+        }
+        .sticky-note:hover { transform: scale(1.05) rotate(-2deg); z-index: 25; }
+        .sticky-note textarea {
+            width: 100%; height: 85%; background: transparent; border: none; resize: none; outline: none; font-size: 14px; line-height: 1.4; color: #1f2937;
+        }
+        .sticky-header {
+            display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; height: 15%;
+        }
+        .color-cycle {
+            width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.2); cursor: pointer; opacity: 0.6;
+        }
+        .color-cycle:hover { opacity: 1; transform: scale(1.2); }
+        .close-sticky {
+            font-family: Arial; font-weight: bold; cursor: pointer; color: rgba(0,0,0,0.4); font-size: 14px;
+        }
+        .close-sticky:hover { color: #ef4444; }
+
+        /* Calculator */
+        .calc-btn {
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: white;
+            font-family: 'JetBrains Mono', monospace; font-size: 14px; border-radius: 6px;
+            transition: all 0.1s;
+        }
+        .calc-btn:hover { background: rgba(255,255,255,0.1); }
+        .calc-btn:active { transform: translateY(1px); }
+        .calc-btn.op { color: #a78bfa; }
+        .calc-btn.eq { background: #8b5cf6; border-color: #7c3aed; }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Canvas -->
+    <div id="canvas-container"></div>
+
+    <!-- UI Overlay -->
+    <div class="absolute top-0 left-0 w-full p-4 flex justify-between items-center pointer-events-none z-10">
+        <div class="glass-panel px-5 py-2 rounded-xl pointer-events-auto flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-lg animate-pulse">
+                <span class="text-white font-bold text-xs">V</span>
+            </div>
+            <div>
+                <h1 class="font-bold text-sm tracking-wide">VIBE OFFICE</h1>
+                <p class="text-[10px] text-gray-400">Your Productive Area</p>
+            </div>
+        </div>
+
+        <div class="flex gap-2 pointer-events-auto">
+             <button onclick="playClick(); openBookOnComputer(null, true)" class="glass-panel px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 hover:bg-white/10">
+                <span>📂 Library</span>
+            </button>
+            <div class="w-px bg-white/10 mx-1"></div>
+            <button onclick="playClick(); toggleModal('add-book-modal')" class="glass-panel px-4 py-2 rounded-lg text-sm font-medium hover:bg-white/10">
+                + Add Book
+            </button>
+            <button onclick="playClick(); toggleModal('data-modal')" class="glass-panel px-4 py-2 rounded-lg text-sm font-medium hover:bg-white/10">
+                Data
+            </button>
+        </div>
+    </div>
+    
+    <!-- View Controls -->
+    <div class="absolute bottom-8 right-8 flex flex-col gap-2 pointer-events-auto z-10">
+        <button onclick="playClick(); switchView('room')" class="glass-panel w-10 h-10 rounded-lg flex items-center justify-center text-lg" title="Room View">🏠</button>
+        <button onclick="playClick(); switchView('shelf')" class="glass-panel w-10 h-10 rounded-lg flex items-center justify-center text-lg" title="Shelf View">📚</button>
+        <button onclick="playClick(); switchView('desk')" class="glass-panel w-10 h-10 rounded-lg flex items-center justify-center text-lg" title="Desk View">💻</button>
+        <div class="h-px bg-white/10 my-1"></div>
+        <button onclick="playClick(); toggleTimeOfDay(true)" class="glass-panel w-10 h-10 rounded-lg flex items-center justify-center text-lg text-amber-400" title="Day/Night">☀️</button>
+    </div>
+
+    <!-- Instructions -->
+    <div class="absolute bottom-8 left-1/2 transform -translate-x-1/2 glass-panel px-6 py-2 rounded-full pointer-events-none text-xs text-gray-400 z-10">
+        Left Click: Open • Right Click: Edit • Scroll: Zoom
+    </div>
+
+    <!-- Modal: Add Book -->
+    <div id="add-book-modal" class="hidden absolute inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50">
+        <div class="glass-panel p-8 rounded-2xl w-full max-w-md relative border border-white/10">
+            <h2 class="text-xl font-bold mb-6 bg-clip-text text-transparent bg-gradient-to-r from-violet-400 to-purple-400">Add New Book</h2>
+            <div class="space-y-4">
+                <div>
+                    <label class="text-xs text-gray-400 block mb-1">Title</label>
+                    <input type="text" id="book-title" placeholder="Enter book title..." class="w-full">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-xs text-gray-400 block mb-1">Cover Color</label>
+                        <div class="flex items-center gap-2">
+                            <input type="color" id="book-color" value="#8b5cf6">
+                            <span class="text-xs text-gray-500">Pick color</span>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-400 block mb-1">Style</label>
+                        <select id="book-style-init" class="w-full text-sm">
+                            <option value="gradient">Gradient</option>
+                            <option value="modern">Modern</option>
+                            <option value="minimal">Minimal</option>
+                            <option value="classic">Classic</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="text-xs text-gray-400 block mb-1">PDF File</label>
+                    <input type="file" id="book-file" accept="application/pdf" class="w-full text-xs text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-violet-600 file:text-white cursor-pointer hover:file:bg-violet-700">
+                </div>
+                <div class="pt-4 flex justify-end gap-2">
+                    <button onclick="toggleModal('add-book-modal')" class="btn-secondary px-4 py-2 rounded-lg text-sm">Cancel</button>
+                    <button onclick="playSuccess(); addBook()" class="btn-primary px-6 py-2 rounded-lg text-sm font-semibold">Create Book</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- VibeOS Computer Interface -->
+    <div id="computer-modal" class="hidden absolute inset-0 bg-black/60 flex items-center justify-center z-50">
+        <!-- Enlarged Screen Container -->
+        <div class="screen-container relative w-[95vw] h-[90vh] rounded-2xl overflow-hidden flex flex-col transform transition-all duration-300">
+            <!-- Wallpaper Grid -->
+            <div class="bg-grid"></div>
+            
+            <!-- Desktop Area -->
+            <div id="desktop-area" class="absolute inset-0 z-10 pointer-events-auto">
+                <!-- Icons -->
+                <div class="absolute top-8 left-8 grid grid-cols-1 gap-6 w-32">
+                    <div onclick="openApp('library')" class="desktop-icon flex flex-col items-center gap-2 p-4 cursor-pointer text-white">
+                        <div class="text-4xl filter drop-shadow-lg">📚</div>
+                        <span class="text-xs font-medium bg-black/40 px-2 py-1 rounded shadow-sm">Library</span>
+                    </div>
+                    <div onclick="openApp('global-notes')" class="desktop-icon flex flex-col items-center gap-2 p-4 cursor-pointer text-white">
+                        <div class="text-4xl filter drop-shadow-lg">📝</div>
+                        <span class="text-xs font-medium bg-black/40 px-2 py-1 rounded shadow-sm">Notes</span>
+                    </div>
+                    <div onclick="openApp('calculator')" class="desktop-icon flex flex-col items-center gap-2 p-4 cursor-pointer text-white">
+                        <div class="text-4xl filter drop-shadow-lg">🧮</div>
+                        <span class="text-xs font-medium bg-black/40 px-2 py-1 rounded shadow-sm">Calc</span>
+                    </div>
+                    <div onclick="createStickyNote()" class="desktop-icon flex flex-col items-center gap-2 p-4 cursor-pointer text-white">
+                        <div class="text-4xl filter drop-shadow-lg">📌</div>
+                        <span class="text-xs font-medium bg-black/40 px-2 py-1 rounded shadow-sm">+ Sticky</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Taskbar -->
+            <div class="absolute bottom-0 w-full h-14 bg-[#13131f]/95 backdrop-blur-xl border-t border-white/10 flex items-center px-6 gap-4 z-50">
+                <button onclick="showDesktop()" class="p-2 rounded hover:bg-white/10 transition" title="Desktop">
+                    <div class="w-6 h-6 bg-gradient-to-br from-violet-500 to-fuchsia-500 rounded-md"></div>
+                </button>
+                <div class="h-8 w-px bg-white/10"></div>
+                <button onclick="openApp('library')" class="text-gray-300 hover:text-white transition font-medium">Library</button>
+                <button onclick="openApp('global-notes')" class="text-gray-300 hover:text-white transition font-medium">Notes</button>
+                <button onclick="createStickyNote()" class="text-gray-300 hover:text-white transition font-medium">+ Sticky</button>
+                <div class="flex-1"></div>
+                <div id="clock" class="text-sm font-mono text-gray-300">12:00 PM</div>
+                <button onclick="closeComputer()" class="p-2 rounded-full hover:bg-red-500/20 text-red-400 ml-4">⏻</button>
+            </div>
+
+            <!-- App: Library -->
+            <div id="app-library" class="app-window hidden absolute top-10 left-32 right-10 bottom-24 bg-[#1a1a2e] rounded-xl flex flex-col overflow-hidden">
+                <div class="h-12 bg-[#25253a] border-b border-white/5 flex items-center justify-between px-6">
+                    <span class="font-semibold text-gray-200">File Explorer</span>
+                    <button onclick="closeApp('app-library')" class="text-gray-500 hover:text-white">✕</button>
+                </div>
+                <div id="library-grid" class="p-8 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-6 overflow-y-auto custom-scrollbar"></div>
+            </div>
+
+            <!-- App: Inspector -->
+            <div id="app-inspector" class="app-window hidden absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-96 bg-[#1a1a2e] rounded-xl flex flex-col border border-white/10 shadow-2xl">
+                <div class="h-12 bg-[#25253a] border-b border-white/5 flex items-center justify-between px-6">
+                    <span class="font-semibold text-violet-400">Book Inspector</span>
+                    <button onclick="closeApp('app-inspector')" class="text-gray-500 hover:text-white">✕</button>
+                </div>
+                <div class="p-6 space-y-4">
+                    <div>
+                        <label class="text-xs text-gray-500 uppercase font-bold">Title</label>
+                        <input type="text" id="insp-title" class="w-full mt-1">
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="text-xs text-gray-500 uppercase font-bold">Color</label>
+                            <div class="flex gap-2 mt-1">
+                                <input type="color" id="insp-color">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="text-xs text-gray-500 uppercase font-bold">Style</label>
+                            <select id="insp-style" class="w-full mt-1 text-sm">
+                                <option value="gradient">Gradient</option>
+                                <option value="modern">Modern</option>
+                                <option value="minimal">Minimal</option>
+                                <option value="classic">Classic</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="pt-4 flex gap-2">
+                        <button onclick="updateBookFromInspector()" class="flex-1 btn-primary py-2 rounded-lg text-sm">Save Changes</button>
+                        <button onclick="deleteBookFromInspector()" class="px-3 py-2 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20">Delete</button>
+                    </div>
+                    <button onclick="openBookFromInspector()" class="w-full btn-secondary py-2 rounded-lg text-sm">Open in Reader</button>
+                </div>
+            </div>
+
+            <!-- App: Reader -->
+            <div id="app-reader" class="app-window hidden absolute inset-4 bottom-20 bg-[#0a0a0a] rounded-xl flex flex-col border border-white/5 overflow-hidden">
+                <div class="h-14 bg-[#1a1a2e] border-b border-white/5 flex items-center px-6 gap-4 shrink-0">
+                    <span id="reader-filename" class="font-bold text-gray-200 w-32 truncate">Book.pdf</span>
+                    <div class="h-6 w-px bg-white/10"></div>
+                    
+                    <!-- Audio Controls -->
+                    <div class="flex items-center gap-3 bg-black/30 px-3 py-1.5 rounded-lg border border-white/5">
+                        <button onclick="toggleAudioReader()" id="btn-audio-read" class="text-xs font-semibold text-violet-400 hover:text-white transition uppercase tracking-wider flex items-center gap-2">
+                            <span>🎧</span> Narrate
+                        </button>
+                        
+                        <div id="audio-controls" class="hidden flex items-center gap-3 border-l border-white/10 pl-3">
+                            <button onclick="skipSentence(-1)" class="text-gray-400 hover:text-white transition" title="Previous Sentence">⏮</button>
+                            <button onclick="toggleTTS()" id="tts-play-btn" class="w-8 h-8 flex items-center justify-center rounded-full bg-violet-600 hover:bg-violet-500 text-white text-xs shadow-lg shadow-violet-500/30 transition">▶</button>
+                            <button onclick="skipSentence(1)" class="text-gray-400 hover:text-white transition" title="Next Sentence">⏭</button>
+                            
+                            <!-- Visualizer -->
+                            <div id="voice-visualizer" class="flex items-end gap-0.5 h-4 w-8 mx-1 opacity-50">
+                                <div class="visualizer-bar"></div><div class="visualizer-bar" style="animation-delay:0.1s"></div>
+                                <div class="visualizer-bar" style="animation-delay:0.2s"></div><div class="visualizer-bar" style="animation-delay:0.3s"></div>
+                            </div>
+
+                            <div class="flex flex-col gap-0.5 w-16 ml-1">
+                                <div class="w-full bg-gray-700 h-1 rounded-full overflow-hidden">
+                                    <div id="audio-progress" class="bg-violet-500 h-full w-0 transition-all duration-300"></div>
+                                </div>
+                                <div class="flex justify-between text-[8px] text-gray-500 uppercase font-bold mt-1">
+                                    <span>Speed</span>
+                                    <span id="speed-val">1.0x</span>
+                                </div>
+                                <input type="range" id="tts-speed" min="0.5" max="2.0" step="0.1" value="1.0" oninput="updateTTSSpeed(this.value)">
+                            </div>
+
+                            <select id="tts-emotion" class="bg-transparent text-[10px] text-gray-400 outline-none w-16 uppercase font-bold text-right" onchange="updateTTSEmotion()">
+                                <option value="story">Story</option>
+                                <option value="serious">Serious</option>
+                                <option value="whisper">Whisper</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="h-6 w-px bg-white/10"></div>
+                    
+                    <!-- Zoom & Tools -->
+                    <div class="flex bg-black/20 rounded-lg p-1 gap-1">
+                        <button onclick="changeZoom(-0.25)" class="px-2 text-gray-400 hover:text-white transition">－</button>
+                        <span id="zoom-level" class="text-xs text-gray-500 self-center w-10 text-center">100%</span>
+                        <button onclick="changeZoom(0.25)" class="px-2 text-gray-400 hover:text-white transition">＋</button>
+                    </div>
+                    
+                    <div class="flex items-center gap-2">
+                        <div class="flex bg-black/20 rounded-lg p-1">
+                            <button onclick="setTool('pen')" id="tool-pen" class="p-2 rounded hover:bg-white/10 text-gray-400 transition" title="Pen">✏️</button>
+                            <button onclick="setTool('highlight')" id="tool-highlight" class="p-2 rounded hover:bg-white/10 text-gray-400 transition" title="Highlight">🖍️</button>
+                            <button onclick="setTool('eraser')" id="tool-eraser" class="p-2 rounded hover:bg-white/10 text-gray-400 transition" title="Eraser">🧹</button>
+                        </div>
+                        <input type="color" id="pen-color" value="#ef4444" onchange="setPenColor(this.value)" class="w-6 h-6 rounded cursor-pointer border-0" title="Pen Color">
+                    </div>
+                    
+                    <div class="flex-1"></div>
+                    <button onclick="toggleNotesPanel()" class="text-sm text-gray-400 hover:text-white">Notes</button>
+                    <button onclick="closeApp('app-reader')" class="text-gray-500 hover:text-white ml-4">✕</button>
+                </div>
+                
+                <div class="flex-1 flex overflow-hidden relative">
+                    <!-- Standard PDF View -->
+                    <div id="pdf-scroll-container" class="flex-1 bg-[#050505] overflow-auto custom-scrollbar flex flex-col items-center p-8 gap-6"></div>
+                    
+                    <!-- Narrative Teleprompter View -->
+                    <div id="audio-read-view" class="hidden absolute inset-0 bg-[#08080c] z-20 flex flex-col items-center overflow-y-auto custom-scrollbar">
+                        <div class="max-w-3xl w-full px-12 py-16">
+                            <div class="text-center mb-12">
+                                <div class="inline-block px-3 py-1 rounded-full bg-violet-900/30 text-violet-400 text-[10px] font-bold tracking-widest uppercase mb-2">Narrating Mode</div>
+                                <h2 class="text-2xl font-serif text-gray-300">Chapter Content</h2>
+                            </div>
+                            <div id="teleprompter-text" class="text-xl md:text-2xl font-serif leading-relaxed text-gray-500 transition-all duration-300 space-y-6">
+                                <!-- Text Injected Here -->
+                            </div>
+                            <div class="h-32"></div> <!-- Spacer -->
+                        </div>
+                    </div>
+
+                    <!-- Side Notes -->
+                    <div id="reader-notes-panel" class="w-0 bg-[#1a1a2e] border-l border-white/5 flex flex-col transition-all duration-300 overflow-hidden z-30">
+                        <div class="p-4 border-b border-white/5 font-bold text-gray-400 text-xs uppercase">Book Notes</div>
+                        <textarea id="current-book-notes" class="flex-1 bg-transparent text-gray-300 p-4 text-sm font-mono focus:outline-none resize-none" placeholder="Type notes here..."></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- App: Global Notes -->
+            <div id="app-global-notes" class="app-window hidden absolute top-20 right-20 w-80 h-96 bg-[#1a1a2e] rounded-xl flex flex-col border border-white/5 shadow-2xl">
+                <div class="h-10 bg-[#25253a] flex items-center justify-between px-4 cursor-move border-b border-white/5">
+                    <span class="text-xs font-bold text-gray-400">Global Notes</span>
+                    <button onclick="closeApp('app-global-notes')" class="text-gray-500 hover:text-white">✕</button>
+                </div>
+                <textarea id="global-notes-area" class="flex-1 bg-[#1a1a2e] text-gray-300 p-4 font-mono text-sm resize-none focus:outline-none"></textarea>
+            </div>
+
+            <!-- App: Calculator -->
+            <div id="app-calculator" class="app-window hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 bg-[#1a1a2e] rounded-xl flex flex-col border border-white/5 shadow-2xl">
+                <div class="h-10 bg-[#25253a] flex items-center justify-between px-4 cursor-move border-b border-white/5">
+                    <span class="text-xs font-bold text-gray-400">Calculator</span>
+                    <button onclick="closeApp('app-calculator')" class="text-gray-500 hover:text-white">✕</button>
+                </div>
+                <div class="p-4">
+                    <div class="bg-black/40 rounded p-3 mb-3 text-right font-mono text-xl text-white h-12 flex items-center justify-end overflow-hidden" id="calc-display">0</div>
+                    <div class="grid grid-cols-4 gap-2">
+                        <button class="calc-btn text-red-400" onclick="calcClear()">C</button>
+                        <button class="calc-btn op" onclick="calcInput('/')">/</button>
+                        <button class="calc-btn op" onclick="calcInput('*')">×</button>
+                        <button class="calc-btn op" onclick="calcInput('-')">-</button>
+                        <button class="calc-btn" onclick="calcInput('7')">7</button>
+                        <button class="calc-btn" onclick="calcInput('8')">8</button>
+                        <button class="calc-btn" onclick="calcInput('9')">9</button>
+                        <button class="calc-btn op" onclick="calcInput('+')">+</button>
+                        <button class="calc-btn" onclick="calcInput('4')">4</button>
+                        <button class="calc-btn" onclick="calcInput('5')">5</button>
+                        <button class="calc-btn" onclick="calcInput('6')">6</button>
+                        <button class="calc-btn eq row-span-2 flex items-center justify-center" onclick="calcResult()">=</button>
+                        <button class="calc-btn" onclick="calcInput('1')">1</button>
+                        <button class="calc-btn" onclick="calcInput('2')">2</button>
+                        <button class="calc-btn" onclick="calcInput('3')">3</button>
+                        <button class="calc-btn col-span-2" onclick="calcInput('0')">0</button>
+                        <button class="calc-btn" onclick="calcInput('.')">.</button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Data Modal -->
+    <div id="data-modal" class="hidden absolute inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50">
+        <div class="glass-panel p-8 rounded-2xl w-full max-w-sm">
+            <h2 class="text-xl font-bold mb-6">Library Data</h2>
+            <div class="grid grid-cols-2 gap-4">
+                <button onclick="exportData()" class="btn-primary py-3 rounded-xl flex flex-col items-center justify-center gap-2">
+                    <span class="text-lg">⬇️</span>
+                    <span class="text-sm">Export JSON</span>
+                </button>
+                <label class="btn-secondary py-3 rounded-xl flex flex-col items-center justify-center gap-2 cursor-pointer border border-dashed border-gray-600 hover:border-violet-500">
+                    <span class="text-lg">⬆️</span>
+                    <span class="text-sm">Import JSON</span>
+                    <input type="file" id="import-file" class="hidden" accept=".json" onchange="importData(this)">
+                </label>
+            </div>
+            <button onclick="toggleModal('data-modal')" class="mt-6 w-full py-2 text-sm text-gray-500 hover:text-white">Close</button>
+        </div>
+    </div>
+
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+        // --- Global State ---
+        let scene, camera, renderer, controls;
+        let books = [];
+        let stickyNotes = [];
+        let globalNotes = "Welcome to VibeOS 4.8\n\n- Customizable Focus Timer\n- Color-changing Sticky Notes\n- Retro Calculator App";
+        let raycaster, mouse;
+        let shelfGroup, roomGroup, particleGroup, steamGroup;
+        let environmentTheme = 'wood';
+        let isNight = false;
+        let savedCameraState = null;
+        let ambientLight, dirLight;
+        let hoveredBookMesh = null;
+        let audioCtx;
+        
+        // Reader State
+        let currentPdf = null;
+        let currentBookId = null;
+        let currentTool = 'cursor';
+        let penColor = '#ef4444';
+        let isDrawing = false;
+        let pdfScale = 1.0;
+        let pdfObserver = null;
+        let activeDrawingPage = null;
+
+        // Audio Book State
+        let synth = window.speechSynthesis;
+        let isAudioMode = false;
+        let isSpeaking = false;
+        let ttsUtterance = null;
+        let audioSentences = [];
+        let currentSentenceIndex = 0;
+        let ttsRate = 1.0;
+
+        const viewPresets = {
+            room: { pos: new THREE.Vector3(0, 1.4, 3), target: new THREE.Vector3(0, 1, 0) },
+            shelf: { pos: new THREE.Vector3(0, 1.25, 0.8), target: new THREE.Vector3(0, 1.25, -2) },
+            desk: { pos: new THREE.Vector3(0, 1.25, 1.85), target: new THREE.Vector3(0, 1.25, 1.0) }
+        };
+
+        const stickyColors = ['#fef3c7', '#fbcfe8', '#bae6fd', '#bbf7d0'];
+
+        function initAudio() { if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+        function playClick() {
+            initAudio(); if(audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.frequency.value = 800; gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+        }
+        function playSuccess() {
+            initAudio(); if(audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.frequency.setValueAtTime(440, audioCtx.currentTime); 
+            osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.2);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+        }
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0f0f1a);
+            scene.fog = new THREE.Fog(0x0f0f1a, 5, 20);
+
+            camera = new THREE.PerspectiveCamera(50, window.innerWidth/window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 1.4, 3);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.setPixelRatio(window.devicePixelRatio);
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+            // Brighter Lighting
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
+            scene.add(ambientLight);
+            
+            dirLight = new THREE.DirectionalLight(0xfffaed, 1.1);
+            dirLight.position.set(5, 8, 5);
+            dirLight.castShadow = true;
+            scene.add(dirLight);
+
+            roomGroup = new THREE.Group();
+            shelfGroup = new THREE.Group();
+            scene.add(roomGroup);
+            scene.add(shelfGroup);
+
+            createParticles();
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.minDistance = 1.0; 
+            controls.maxDistance = 6;
+            controls.maxPolarAngle = Math.PI/2 - 0.05;
+
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+            
+            window.addEventListener('mousedown', onMouseDown, false); 
+            window.addEventListener('mousemove', onMouseMove, false);
+            window.addEventListener('resize', onWindowResize, false);
+            window.addEventListener('contextmenu', e => e.preventDefault());
+            
+            // Key Listener
+            window.addEventListener('keydown', (e) => {
+                if (isAudioMode) {
+                    if (e.code === 'Space') {
+                        e.preventDefault();
+                        toggleTTS();
+                    } else if (e.code === 'ArrowLeft') {
+                        skipSentence(-1);
+                    } else if (e.code === 'ArrowRight') {
+                        skipSentence(1);
+                    }
+                }
+            });
+
+            initGlobalReaderEvents();
+
+            // Notes Listeners
+            document.getElementById('global-notes-area').addEventListener('input', (e) => globalNotes = e.target.value);
+            document.getElementById('current-book-notes').addEventListener('input', (e) => {
+                if(currentBookId) {
+                    const b = books.find(x => x.id === currentBookId);
+                    if(b) b.notes = e.target.value;
+                }
+            });
+
+            pdfObserver = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        const pageNum = parseInt(entry.target.dataset.pageNum);
+                        renderPdfPage(pageNum, entry.target);
+                    }
+                });
+            }, { root: document.getElementById('pdf-scroll-container'), threshold: 0.1 });
+
+            buildRoom();
+            buildShelf();
+            animate();
+        }
+
+        // --- Sticky Notes ---
+        function createStickyNote(data = null) {
+            const id = data ? data.id : Date.now();
+            const text = data ? data.text : "";
+            const x = data ? data.x : 100 + (Math.random() * 200);
+            const y = data ? data.y : 100 + (Math.random() * 200);
+            const colorIdx = data ? data.colorIdx || 0 : 0;
+
+            const div = document.createElement('div');
+            div.className = 'sticky-note';
+            div.style.left = x + 'px';
+            div.style.top = y + 'px';
+            div.style.backgroundColor = stickyColors[colorIdx];
+            div.id = 'note-' + id;
+            div.dataset.colorIdx = colorIdx;
+            
+            // Header
+            const header = document.createElement('div');
+            header.className = 'sticky-header';
+            
+            const colorBtn = document.createElement('div');
+            colorBtn.className = 'color-cycle';
+            colorBtn.style.backgroundColor = '#00000020'; // darker tint
+            colorBtn.onclick = (e) => {
+                e.stopPropagation();
+                let c = parseInt(div.dataset.colorIdx);
+                c = (c + 1) % stickyColors.length;
+                div.dataset.colorIdx = c;
+                div.style.backgroundColor = stickyColors[c];
+                
+                const note = stickyNotes.find(n => n.id === id);
+                if(note) note.colorIdx = c;
+            };
+
+            const close = document.createElement('div');
+            close.className = 'close-sticky';
+            close.innerHTML = '✕';
+            close.onclick = (e) => {
+                e.stopPropagation();
+                div.remove();
+                stickyNotes = stickyNotes.filter(n => n.id !== id);
+            };
+
+            header.appendChild(colorBtn);
+            header.appendChild(close);
+
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.placeholder = "Write something...";
+            textarea.oninput = (e) => {
+                const note = stickyNotes.find(n => n.id === id);
+                if(note) note.text = e.target.value;
+            };
+
+            div.appendChild(header);
+            div.appendChild(textarea);
+            document.getElementById('desktop-area').appendChild(div);
+
+            // Drag Logic
+            let isDragging = false;
+            let offset = {x:0, y:0};
+            
+            div.onmousedown = (e) => {
+                if(e.target !== textarea && e.target !== colorBtn && e.target !== close) {
+                    isDragging = true;
+                    offset.x = e.clientX - div.offsetLeft;
+                    offset.y = e.clientY - div.offsetTop;
+                    div.style.zIndex = 100;
+                }
+            };
+            
+            window.addEventListener('mousemove', (e) => {
+                if(isDragging) {
+                    div.style.left = (e.clientX - offset.x) + 'px';
+                    div.style.top = (e.clientY - offset.y) + 'px';
+                }
+            });
+            
+            window.addEventListener('mouseup', () => {
+                if(isDragging) {
+                    isDragging = false;
+                    div.style.zIndex = 15;
+                    const note = stickyNotes.find(n => n.id === id);
+                    if(note) {
+                        note.x = parseInt(div.style.left);
+                        note.y = parseInt(div.style.top);
+                    }
+                }
+            });
+
+            if(!data) {
+                stickyNotes.push({ id, text, x, y, colorIdx });
+            }
+        }
+
+        // --- Calculator Logic ---
+        let calcVal = '0';
+        function calcInput(char) {
+            if(calcVal === '0' && char !== '.') calcVal = '';
+            calcVal += char;
+            document.getElementById('calc-display').innerText = calcVal;
+        }
+        function calcClear() {
+            calcVal = '0';
+            document.getElementById('calc-display').innerText = calcVal;
+        }
+        function calcResult() {
+            try {
+                calcVal = eval(calcVal).toString();
+                document.getElementById('calc-display').innerText = calcVal;
+            } catch {
+                document.getElementById('calc-display').innerText = 'Error';
+                setTimeout(calcClear, 1000);
+            }
+        }
+
+        // --- Audio Book Logic ---
+        async function toggleAudioReader() {
+            isAudioMode = !isAudioMode;
+            const container = document.getElementById('pdf-scroll-container');
+            const audioView = document.getElementById('audio-read-view');
+            const controls = document.getElementById('audio-controls');
+            const btn = document.getElementById('btn-audio-read');
+
+            if(isAudioMode) {
+                container.classList.add('hidden');
+                audioView.classList.remove('hidden');
+                controls.classList.remove('hidden');
+                controls.classList.add('flex');
+                btn.classList.add('text-white', 'bg-white/10');
+                btn.classList.remove('text-violet-400');
+                
+                if(currentPdf) {
+                    // Full Extraction Logic
+                    const display = document.getElementById('teleprompter-text');
+                    display.innerHTML = '<div class="text-center text-gray-500 animate-pulse mt-20">Extracting full book content...<br>This may take a moment for large files.</div>';
+                    
+                    audioSentences = [];
+                    currentSentenceIndex = 0;
+                    
+                    let fullText = "";
+                    const numPages = currentPdf.numPages;
+                    
+                    // Simple batch processing
+                    for(let i=1; i<=numPages; i++) {
+                        try {
+                            const page = await currentPdf.getPage(i);
+                            const content = await page.getTextContent();
+                            const pageText = content.items.map(item => item.str).join(' ');
+                            fullText += pageText + "\n\n"; // Double newline for potential paragraph breaks
+                        } catch(e) {
+                            console.warn("Skipped page " + i);
+                        }
+                    }
+                    
+                    // Advanced splitting regex: split by punctuation (. ! ?) but keep it attached
+                    // Filter out empty strings effectively
+                    const matches = fullText.match(/[^.!?\n]+[.!?\n]+/g) || [fullText];
+                    
+                    audioSentences = matches
+                        .map(s => s.trim())
+                        .filter(s => s.length > 1 && !/^\s*$/.test(s)); // Remove single chars and whitespace
+                    
+                    renderTeleprompter();
+                }
+            } else {
+                stopTTS();
+                container.classList.remove('hidden');
+                audioView.classList.add('hidden');
+                controls.classList.add('hidden');
+                controls.classList.remove('flex');
+                btn.classList.remove('text-white', 'bg-white/10');
+                btn.classList.add('text-violet-400');
+            }
+        }
+
+        function renderTeleprompter() {
+            const display = document.getElementById('teleprompter-text');
+            display.innerHTML = '';
+            
+            if(audioSentences.length === 0) {
+                display.innerHTML = '<div class="text-center text-gray-500">No readable text found in this document.</div>';
+                return;
+            }
+            
+            audioSentences.forEach((s, idx) => {
+                const div = document.createElement('div');
+                div.innerText = s;
+                div.id = `sentence-${idx}`;
+                div.className = 'inactive-sentence mb-4'; 
+                div.onclick = () => jumpToSentence(idx);
+                display.appendChild(div);
+            });
+        }
+
+        async function toggleTTS() {
+            if(isSpeaking) {
+                stopTTS();
+            } else {
+                playNextSentence();
+            }
+        }
+
+        function updateTTSSpeed(val) {
+            ttsRate = parseFloat(val);
+            document.getElementById('speed-val').innerText = ttsRate.toFixed(1) + 'x';
+            if(isSpeaking) {
+                stopTTS();
+                playNextSentence(); // Restart with new speed
+            }
+        }
+        
+        function skipSentence(delta) {
+            if (isSpeaking) synth.cancel();
+            currentSentenceIndex += delta;
+            // Bounds check
+            if(currentSentenceIndex < 0) currentSentenceIndex = 0;
+            if(currentSentenceIndex >= audioSentences.length) currentSentenceIndex = audioSentences.length - 1;
+            
+            playNextSentence();
+        }
+        
+        function jumpToSentence(idx) {
+            if (isSpeaking) synth.cancel();
+            currentSentenceIndex = idx;
+            playNextSentence();
+        }
+
+        function playNextSentence() {
+            if(currentSentenceIndex >= audioSentences.length) {
+                isSpeaking = false;
+                document.getElementById('tts-play-btn').innerText = "▶";
+                document.getElementById('voice-visualizer').classList.remove('playing');
+                return;
+            }
+
+            isSpeaking = true;
+            document.getElementById('tts-play-btn').innerText = "⏸";
+            document.getElementById('voice-visualizer').classList.add('playing');
+
+            // Update Progress
+            const progress = ((currentSentenceIndex + 1) / audioSentences.length) * 100;
+            document.getElementById('audio-progress').style.width = `${progress}%`;
+
+            // Highlight UI
+            const prev = document.querySelector('.active-sentence');
+            if(prev) {
+                prev.classList.remove('active-sentence');
+                prev.classList.add('inactive-sentence');
+            }
+            
+            const currentEl = document.getElementById(`sentence-${currentSentenceIndex}`);
+            if(currentEl) {
+                currentEl.classList.remove('inactive-sentence');
+                currentEl.classList.add('active-sentence');
+                currentEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+
+            const text = audioSentences[currentSentenceIndex];
+            ttsUtterance = new SpeechSynthesisUtterance(text);
+            
+            // Emotion & Speed Logic
+            const emo = document.getElementById('tts-emotion').value;
+            let pitch = 1.0;
+            let rate = ttsRate;
+
+            if(text.includes('?')) pitch += 0.1; 
+            if(text.includes('!')) { pitch += 0.1; rate *= 1.1; }
+            if(text.length > 100) rate *= 1.05; 
+
+            if(emo === 'story') { pitch *= 1.1; rate *= 0.9; } 
+            else if(emo === 'serious') { pitch *= 0.8; rate *= 0.95; } 
+            else if(emo === 'whisper') { pitch *= 0.6; rate *= 0.8; ttsUtterance.volume = 0.7; }
+
+            ttsUtterance.pitch = Math.max(0, Math.min(2, pitch));
+            ttsUtterance.rate = Math.max(0.1, Math.min(10, rate));
+
+            const voices = synth.getVoices();
+            const preferred = voices.find(v => v.name.includes("Google") || v.name.includes("Natural") || v.name.includes("Zira"));
+            if(preferred) ttsUtterance.voice = preferred;
+
+            ttsUtterance.onend = () => {
+                let pauseTime = 100;
+                if(text.endsWith(',')) pauseTime = 300;
+                if(text.endsWith('.')) pauseTime = 600;
+                if(text.endsWith('?')) pauseTime = 800;
+                if(text.endsWith('!')) pauseTime = 800;
+                if(text.length > 50) pauseTime += 200; 
+
+                setTimeout(() => {
+                    if(isSpeaking) {
+                        currentSentenceIndex++;
+                        playNextSentence();
+                    }
+                }, pauseTime);
+            };
+
+            synth.speak(ttsUtterance);
+        }
+
+        function stopTTS() {
+            synth.cancel();
+            isSpeaking = false;
+            document.getElementById('tts-play-btn').innerText = "▶";
+            document.getElementById('voice-visualizer').classList.remove('playing');
+        }
+
+        function updateTTSEmotion() {
+            if(isSpeaking) {
+                stopTTS();
+                playNextSentence();
+            }
+        }
+
+        function createParticles() {
+            particleGroup = new THREE.Group();
+            const geo = new THREE.BufferGeometry();
+            const pos = new Float32Array(500 * 3);
+            for(let i=0; i<1500; i++) pos[i] = (Math.random()-0.5)*10;
+            geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            const mat = new THREE.PointsMaterial({ size: 0.02, color: 0x8b5cf6, transparent: true, opacity: 0.4 });
+            particleGroup.add(new THREE.Points(geo, mat));
+            scene.add(particleGroup);
+        }
+
+        function createCoffeeCup() {
+            const group = new THREE.Group();
+            
+            // Cup
+            const cupGeo = new THREE.CylinderGeometry(0.06, 0.05, 0.1, 16);
+            const cupMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+            const cup = new THREE.Mesh(cupGeo, cupMat);
+            cup.position.y = 0.05;
+            group.add(cup);
+
+            // Coffee liquid
+            const liquidGeo = new THREE.CircleGeometry(0.05, 16);
+            const liquidMat = new THREE.MeshStandardMaterial({ color: 0x3e2723 });
+            const liquid = new THREE.Mesh(liquidGeo, liquidMat);
+            liquid.rotation.x = -Math.PI/2;
+            liquid.position.y = 0.09;
+            group.add(liquid);
+
+            // Handle
+            const handleGeo = new THREE.TorusGeometry(0.03, 0.008, 8, 16, Math.PI);
+            const handle = new THREE.Mesh(handleGeo, cupMat);
+            handle.position.set(0.05, 0.05, 0);
+            handle.rotation.z = Math.PI/2;
+            handle.rotation.y = Math.PI/2;
+            group.add(handle);
+
+            // Steam Particles
+            steamGroup = new THREE.Group();
+            const steamGeo = new THREE.BufferGeometry();
+            const steamCount = 20;
+            const steamPos = new Float32Array(steamCount * 3);
+            for(let i=0; i<steamCount*3; i++) steamPos[i] = (Math.random()-0.5)*0.05;
+            steamGeo.setAttribute('position', new THREE.BufferAttribute(steamPos, 3));
+            const steamMat = new THREE.PointsMaterial({ size: 0.015, color: 0xffffff, transparent: true, opacity: 0.4 });
+            const steam = new THREE.Points(steamGeo, steamMat);
+            steamGroup.add(steam);
+            steamGroup.position.set(0, 0.12, 0);
+            group.add(steamGroup);
+
+            // Place on desk
+            group.position.set(0.8, 0.8, 1.8);
+            roomGroup.add(group);
+        }
+
+        function animateSteam() {
+            if(!steamGroup) return;
+            const positions = steamGroup.children[0].geometry.attributes.position.array;
+            for(let i=0; i<positions.length; i+=3) {
+                positions[i+1] += 0.002; // Move up
+                positions[i] += Math.sin(Date.now()*0.005 + i)*0.0005; // Wiggle
+                if(positions[i+1] > 0.3) {
+                    positions[i+1] = 0;
+                    positions[i] = (Math.random()-0.5)*0.05;
+                    positions[i+2] = (Math.random()-0.5)*0.05;
+                }
+            }
+            steamGroup.children[0].geometry.attributes.position.needsUpdate = true;
+        }
+
+        function toggleTimeOfDay(toggle=false) {
+            if(toggle) isNight = !isNight;
+            
+            if(isNight) {
+                // Dark Mode
+                scene.background = new THREE.Color(0x050508);
+                scene.fog.color = new THREE.Color(0x050508);
+                ambientLight.intensity = 0.2;
+                dirLight.intensity = 0.3;
+                dirLight.color.setHex(0x7c3aed);
+                
+                if(!scene.getObjectByName('cozyLamp')) {
+                    const lamp = new THREE.PointLight(0xffaa00, 1.5, 8);
+                    lamp.position.set(1.5, 2.5, 0.5);
+                    lamp.name = 'cozyLamp';
+                    lamp.castShadow = true;
+                    scene.add(lamp);
+                }
+            } else {
+                // Day Mode
+                scene.background = new THREE.Color(0x0f0f1a);
+                scene.fog.color = new THREE.Color(0x0f0f1a);
+                ambientLight.intensity = 0.9;
+                dirLight.intensity = 1.2;
+                dirLight.color.setHex(0xfffaed);
+                
+                const lamp = scene.getObjectByName('cozyLamp');
+                if(lamp) scene.remove(lamp);
+            }
+        }
+
+        function switchView(preset) {
+            const v = viewPresets[preset];
+            if(!v) return;
+            if(savedCameraState && preset !== 'desk') {
+                document.getElementById('computer-modal').classList.add('hidden');
+                savedCameraState = null;
+                controls.enabled = true;
+            }
+            animateCamera(v.pos, v.target, () => {
+                if(preset === 'desk') openComputer();
+                else controls.enabled = true;
+            });
+        }
+
+        function buildRoom() {
+            const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({ color: 0x1a1a2e, roughness: 0.8 }));
+            floor.rotation.x = -Math.PI/2;
+            floor.receiveShadow = true;
+            roomGroup.add(floor);
+
+            const desk = new THREE.Mesh(new THREE.BoxGeometry(3, 0.1, 1.5), new THREE.MeshStandardMaterial({ color: 0x2d2d3a }));
+            desk.position.set(0, 0.75, 1.5);
+            desk.receiveShadow = true;
+            desk.castShadow = true;
+            roomGroup.add(desk);
+            
+            // Computer
+            const comp = new THREE.Group();
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.8, roughness: 0.2 });
+            
+            const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.3), darkMat);
+            stand.position.set(0, 0.9, 1.5);
+            comp.add(stand);
+
+            const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.05), darkMat);
+            monitor.position.set(0, 1.25, 1.5);
+            comp.add(monitor);
+
+            const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.55), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x7c3aed, emissiveIntensity: 0.5 }));
+            screen.position.set(0, 1.25, 1.53);
+            screen.userData = { isComputer: true };
+            comp.add(screen);
+            
+            roomGroup.add(comp);
+            createCoffeeCup();
+        }
+
+        function buildShelf() {
+            while(shelfGroup.children.length > 0) shelfGroup.remove(shelfGroup.children[0]);
+            
+            const mat = new THREE.MeshStandardMaterial({ color: 0x222222 });
+            const back = new THREE.Mesh(new THREE.BoxGeometry(3, 2.5, 0.02), mat);
+            back.position.set(0, 1.25, -0.2);
+            shelfGroup.add(back);
+
+            for(let i=0; i<=4; i++) {
+                const s = new THREE.Mesh(new THREE.BoxGeometry(3, 0.05, 0.4), mat);
+                s.position.set(0, (2.5/4)*i + 0.025, 0);
+                s.castShadow = true;
+                s.receiveShadow = true;
+                shelfGroup.add(s);
+            }
+            layoutBooks();
+        }
+
+        function layoutBooks() {
+            // Clear books only
+            shelfGroup.children = shelfGroup.children.filter(c => !c.userData.isBook);
+            
+            const shelfWidth = 2.8;
+            const startX = -shelfWidth/2 + 0.2;
+            let x = startX;
+            // START FROM TOP SHELF (Level 3)
+            let yLevel = 3; 
+
+            books.forEach(book => {
+                if (x + book.width > shelfWidth/2) { yLevel--; x = startX; }
+                if(yLevel >= 0) {
+                    book.position = { x: x + book.width/2, y: (yLevel * (2.5/4)) + 0.025 + (book.height/2), z: 0 };
+                    book.initialZ = 0;
+                    renderBookMesh(book);
+                    x += book.width + 0.01;
+                }
+            });
+        }
+
+        function renderBookMesh(book) {
+            const geo = new THREE.BoxGeometry(book.width, book.height, book.depth);
+            const coverTex = generateCoverTexture(book.title, book.color, book.style);
+            coverTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            
+            const mat = new THREE.MeshStandardMaterial({ map: coverTex });
+            const paper = new THREE.MeshStandardMaterial({ color: 0xfffff0 });
+            
+            const mesh = new THREE.Mesh(geo, [mat, mat, mat, mat, mat, paper]);
+            mesh.position.set(book.position.x, book.position.y, book.position.z);
+            mesh.castShadow = true;
+            mesh.userData = { isBook: true, id: book.id, initialZ: 0 };
+            shelfGroup.add(mesh);
+        }
+
+        function generateCoverTexture(title, color, style = 'gradient') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 700;
+            const ctx = canvas.getContext('2d');
+            
+            // Base
+            ctx.fillStyle = color;
+            ctx.fillRect(0,0,512,700);
+
+            // Style Logic
+            if(style === 'gradient') {
+                const grd = ctx.createLinearGradient(0,0,512,700);
+                grd.addColorStop(0, color);
+                grd.addColorStop(1, '#000000');
+                ctx.fillStyle = grd;
+                ctx.fillRect(0,0,512,700);
+            } else if (style === 'minimal') {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(40, 200, 432, 5);
+            } else if (style === 'modern') {
+                ctx.fillStyle = 'rgba(255,255,255,0.1)';
+                ctx.beginPath();
+                ctx.arc(512, 700, 300, 0, Math.PI*2);
+                ctx.fill();
+            } else if (style === 'classic') {
+                ctx.strokeStyle = '#d4af37'; // Gold
+                ctx.lineWidth = 8;
+                ctx.strokeRect(30, 30, 452, 640);
+                ctx.strokeRect(40, 40, 432, 620);
+            }
+
+            // Spine
+            ctx.fillStyle = "rgba(0,0,0,0.2)";
+            ctx.fillRect(0,0,40,700); 
+
+            // Text
+            ctx.fillStyle = "white"; 
+            ctx.textAlign = "center"; 
+            ctx.font = "bold 56px Inter"; 
+            
+            const words = title.split(' ');
+            let line = '';
+            let y = 200;
+            for(let n = 0; n < words.length; n++) {
+                const testLine = line + words[n] + ' ';
+                if (ctx.measureText(testLine).width > 400 && n > 0) {
+                    ctx.fillText(line, 276, y);
+                    line = words[n] + ' ';
+                    y += 70;
+                } else {
+                    line = testLine;
+                }
+            }
+            ctx.fillText(line, 276, y);
+
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // --- Interaction ---
+        function onMouseDown(e) {
+            if (e.target.closest('.app-window') || e.target.closest('.glass-panel') || e.target.closest('input') || e.target.closest('.sticky-note')) return;
+            
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+
+            const hits = raycaster.intersectObjects([...shelfGroup.children, ...roomGroup.children], true);
+            if(hits.length > 0) {
+                const obj = hits[0].object;
+                if(obj.userData.isBook) {
+                    playClick();
+                    if(e.button === 2) { // Right Click
+                        openBookInInspector(obj.userData.id);
+                    } else { // Left Click
+                        openBookOnComputer(obj.userData.id);
+                    }
+                } else if(obj.userData.isComputer) {
+                    playClick();
+                    openComputer();
+                }
+            }
+        }
+
+        function onMouseMove(e) {
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            const hits = raycaster.intersectObjects(shelfGroup.children);
+            let found = false;
+
+            if (hits.length > 0 && hits[0].object.userData.isBook) {
+                found = true;
+                const obj = hits[0].object;
+                if (hoveredBookMesh !== obj) {
+                    if (hoveredBookMesh) hoveredBookMesh.position.z = hoveredBookMesh.userData.initialZ;
+                    hoveredBookMesh = obj;
+                    document.body.style.cursor = 'pointer';
+                }
+                obj.position.z = obj.userData.initialZ + 0.15;
+            }
+            if (!found && hoveredBookMesh) {
+                hoveredBookMesh.position.z = hoveredBookMesh.userData.initialZ;
+                hoveredBookMesh = null;
+                document.body.style.cursor = 'default';
+            }
+        }
+
+        function animateCamera(targetPos, targetLook, cb) {
+            const startPos = camera.position.clone();
+            const startLook = controls.target.clone();
+            const startTime = Date.now();
+            controls.enabled = false;
+            
+            function loop() {
+                const t = Math.min((Date.now() - startTime) / 1000, 1);
+                const ease = 1 - Math.pow(1 - t, 3);
+                camera.position.lerpVectors(startPos, targetPos, ease);
+                controls.target.lerpVectors(startLook, targetLook, ease);
+                controls.update();
+                if(t < 1) requestAnimationFrame(loop);
+                else cb && cb();
+            }
+            loop();
+        }
+
+        // --- VibeOS ---
+        function openComputer() {
+            if(savedCameraState) return;
+            savedCameraState = { pos: camera.position.clone(), target: controls.target.clone() };
+            const v = viewPresets['desk'];
+            animateCamera(v.pos, v.target, () => {
+                document.getElementById('computer-modal').classList.remove('hidden');
+                updateClock();
+            });
+        }
+
+        function closeComputer() {
+            document.getElementById('computer-modal').classList.add('hidden');
+            if(savedCameraState) {
+                animateCamera(savedCameraState.pos, savedCameraState.target, () => {
+                    savedCameraState = null;
+                    controls.enabled = true;
+                });
+            }
+        }
+
+        function showDesktop() { document.querySelectorAll('.app-window').forEach(el => el.classList.add('hidden')); }
+        
+        function openApp(id) {
+            showDesktop();
+            document.getElementById('app-'+id).classList.remove('hidden');
+            if(id === 'library') renderLibraryGrid();
+            if(id === 'global-notes') document.getElementById('global-notes-area').value = globalNotes;
+        }
+
+        function closeApp(id) { document.getElementById(id).classList.add('hidden'); }
+
+        function renderLibraryGrid() {
+            const grid = document.getElementById('library-grid');
+            grid.innerHTML = '';
+            books.forEach(book => {
+                const div = document.createElement('div');
+                div.className = "bg-[#1a1a2e] p-3 rounded-lg hover:bg-[#25253a] cursor-pointer flex flex-col items-center gap-2 group transition";
+                div.innerHTML = `
+                    <div class="w-12 h-16 rounded shadow-sm relative" style="background:${book.color}">
+                        <div class="absolute inset-0 bg-gradient-to-tr from-black/40 to-transparent rounded"></div>
+                    </div>
+                    <span class="text-xs text-gray-400 text-center truncate w-full group-hover:text-white">${book.title}</span>
+                `;
+                div.onclick = () => openBookInReader(book.id);
+                div.oncontextmenu = (e) => { e.preventDefault(); openBookInInspector(book.id); };
+                grid.appendChild(div);
+            });
+        }
+
+        // --- Inspector Logic ---
+        function openBookInInspector(id) {
+            if(!savedCameraState) openComputer(); // Force computer view if not already
+            const book = books.find(b => b.id === id);
+            if(!book) return;
+            
+            // Slight delay to ensure computer modal is visible
+            setTimeout(() => {
+                currentBookId = id;
+                document.getElementById('insp-title').value = book.title;
+                document.getElementById('insp-color').value = book.color;
+                document.getElementById('insp-style').value = book.style || 'gradient';
+                openApp('inspector');
+            }, savedCameraState ? 0 : 1000);
+        }
+
+        function updateBookFromInspector() {
+            const book = books.find(b => b.id === currentBookId);
+            if(book) {
+                book.title = document.getElementById('insp-title').value;
+                book.color = document.getElementById('insp-color').value;
+                book.style = document.getElementById('insp-style').value;
+                layoutBooks(); // Re-render 3D
+                renderLibraryGrid(); // Re-render 2D
+                alert('Updated!');
+            }
+        }
+
+        function deleteBookFromInspector() {
+            if(confirm('Delete this book?')) {
+                books = books.filter(b => b.id !== currentBookId);
+                layoutBooks();
+                closeApp('app-inspector');
+                renderLibraryGrid();
+            }
+        }
+
+        function openBookFromInspector() {
+            openBookInReader(currentBookId);
+        }
+
+        // --- Reader Logic ---
+        function openBookOnComputer(id, library=false) {
+            if(library) {
+                document.getElementById('computer-modal').classList.remove('hidden');
+                openApp('library');
+                return;
+            }
+            openComputer();
+            setTimeout(() => openBookInReader(id), 1000);
+        }
+
+        async function openBookInReader(id) {
+            const book = books.find(b => b.id === id);
+            if(!book) return;
+            currentBookId = id;
+            
+            document.getElementById('reader-filename').innerText = book.title;
+            document.getElementById('current-book-notes').value = book.notes || "";
+            openApp('reader');
+            
+            const container = document.getElementById('pdf-scroll-container');
+            container.innerHTML = '';
+            
+            if(book.pdfData) {
+                const task = pdfjsLib.getDocument(book.pdfData);
+                currentPdf = await task.promise;
+                pdfScale = 1.0;
+                renderPdfLayout();
+            } else {
+                container.innerHTML = '<div class="text-gray-500 mt-20">No PDF Loaded</div>';
+            }
+        }
+
+        function renderPdfLayout() {
+            const container = document.getElementById('pdf-scroll-container');
+            container.innerHTML = '';
+            for(let i=1; i<=currentPdf.numPages; i++) {
+                const wrap = document.createElement('div');
+                wrap.className = 'pdf-page-wrapper';
+                wrap.dataset.pageNum = i;
+                wrap.style.width = '200px'; wrap.style.height = '300px'; // Placeholder
+                
+                const cvs = document.createElement('canvas');
+                cvs.className = 'pdf-canvas';
+                const ann = document.createElement('canvas');
+                ann.className = 'annotation-canvas';
+                
+                wrap.append(cvs, ann);
+                container.append(wrap);
+                pdfObserver.observe(wrap);
+            }
+        }
+
+        async function renderPdfPage(num, wrap) {
+            if(wrap.dataset.rendered) return;
+            const page = await currentPdf.getPage(num);
+            const scale = 2.0 * pdfScale; // HiDPI
+            const vp = page.getViewport({scale});
+            
+            const cvs = wrap.querySelector('.pdf-canvas');
+            const ann = wrap.querySelector('.annotation-canvas');
+            const ctx = cvs.getContext('2d');
+
+            cvs.width = vp.width; cvs.height = vp.height;
+            ann.width = vp.width; ann.height = vp.height;
+            
+            const visualVp = page.getViewport({scale: 1.0 * pdfScale});
+            wrap.style.width = `${visualVp.width}px`;
+            wrap.style.height = `${visualVp.height}px`;
+            
+            cvs.style.width = '100%'; cvs.style.height = '100%';
+            ann.style.width = '100%'; ann.style.height = '100%';
+
+            await page.render({canvasContext: ctx, viewport: vp}).promise;
+            wrap.dataset.rendered = "true";
+            
+            // Draw existing annotations
+            loadAnnotations(num, ann, scale);
+        }
+
+        function changeZoom(d) {
+            pdfScale = Math.max(0.5, Math.min(3, pdfScale + d));
+            document.getElementById('zoom-level').innerText = Math.round(pdfScale*100)+'%';
+            if(currentPdf) renderPdfLayout();
+        }
+
+        // Annotation Logic
+        function initGlobalReaderEvents() {
+            const container = document.getElementById('pdf-scroll-container');
+            let lastX=0, lastY=0;
+            
+            container.addEventListener('pointerdown', e => {
+                if(!e.target.classList.contains('annotation-canvas')) return;
+                isDrawing = true;
+                activeDrawingPage = parseInt(e.target.parentNode.dataset.pageNum);
+                const rect = e.target.getBoundingClientRect();
+                const s = e.target.width / rect.width;
+                lastX = (e.clientX - rect.left) * s;
+                lastY = (e.clientY - rect.top) * s;
+                
+                // If eraser, do immediate single point erase or start stroke
+                if(currentTool === 'eraser') performErase(e.target, lastX, lastY);
+            });
+
+            container.addEventListener('pointermove', e => {
+                if(!isDrawing) return;
+                const canvas = e.target;
+                const ctx = canvas.getContext('2d');
+                const rect = canvas.getBoundingClientRect();
+                const s = canvas.width / rect.width;
+                const x = (e.clientX - rect.left) * s;
+                const y = (e.clientY - rect.top) * s;
+                
+                if(currentTool === 'pen' || currentTool === 'highlight') {
+                    ctx.beginPath();
+                    ctx.moveTo(lastX, lastY);
+                    ctx.lineTo(x, y);
+                    ctx.strokeStyle = currentTool === 'highlight' ? 'rgba(255, 255, 0, 0.3)' : penColor;
+                    ctx.lineWidth = currentTool === 'highlight' ? 20 : 4 * s;
+                    ctx.lineCap = 'round';
+                    ctx.stroke();
+                    
+                    const factor = 1/(2.0 * pdfScale); 
+                    saveAnnotation({
+                        type: 'path', 
+                        mode: currentTool,
+                        color: ctx.strokeStyle,
+                        x1: lastX * factor, y1: lastY * factor,
+                        x2: x * factor, y2: y * factor
+                    });
+                } else if (currentTool === 'eraser') {
+                    performErase(canvas, x, y);
+                }
+
+                lastX = x; lastY = y;
+            });
+
+            window.addEventListener('pointerup', () => isDrawing = false);
+        }
+
+        function performErase(canvas, x, y) {
+            const ctx = canvas.getContext('2d');
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.beginPath();
+            ctx.arc(x, y, 30, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalCompositeOperation = 'source-over';
+            
+            // Save Erase Action
+            const factor = 1/(2.0 * pdfScale); 
+            saveAnnotation({
+                type: 'erase', 
+                x: x * factor, 
+                y: y * factor
+            });
+        }
+
+        function saveAnnotation(data) {
+            const book = books.find(b => b.id === currentBookId);
+            if(!book.annotations) book.annotations = {};
+            if(!book.annotations[activeDrawingPage]) book.annotations[activeDrawingPage] = [];
+            book.annotations[activeDrawingPage].push(data);
+        }
+
+        function loadAnnotations(pageNum, canvas, scale) {
+            const book = books.find(b => b.id === currentBookId);
+            if(book && book.annotations && book.annotations[pageNum]) {
+                const ctx = canvas.getContext('2d');
+                ctx.save();
+                ctx.scale(scale, scale); 
+                book.annotations[pageNum].forEach(d => {
+                    if(d.type === 'erase') {
+                        ctx.globalCompositeOperation = 'destination-out';
+                        ctx.beginPath();
+                        ctx.arc(d.x, d.y, 30/scale, 0, Math.PI*2); // Adjust radius for scale
+                        ctx.fill();
+                        ctx.globalCompositeOperation = 'source-over';
+                    } else {
+                        ctx.beginPath();
+                        ctx.moveTo(d.x1, d.y1);
+                        ctx.lineTo(d.x2, d.y2);
+                        ctx.strokeStyle = d.color || 'rgba(255, 0, 0, 0.5)';
+                        ctx.lineWidth = d.mode === 'highlight' ? 20/scale : 4;
+                        ctx.lineCap = 'round';
+                        ctx.stroke();
+                    }
+                });
+                ctx.restore();
+            }
+        }
+
+        function setTool(t) { 
+            currentTool = t; 
+            // Update UI 
+            ['pen', 'highlight', 'eraser'].forEach(id => {
+                document.getElementById('tool-'+id).classList.remove('text-white', 'bg-white/20');
+                document.getElementById('tool-'+id).classList.add('text-gray-400');
+            });
+            document.getElementById('tool-'+t).classList.add('text-white', 'bg-white/20');
+            document.getElementById('tool-'+t).classList.remove('text-gray-400');
+        }
+        
+        function setPenColor(c) { penColor = c; setTool('pen'); }
+
+        function toggleNotesPanel() {
+            const p = document.getElementById('reader-notes-panel');
+            p.style.width = p.style.width === '0px' || p.style.width === '' ? '300px' : '0px';
+        }
+
+        // --- Data ---
+        function addBook() {
+            const title = document.getElementById('book-title').value || "Untitled";
+            const color = document.getElementById('book-color').value;
+            const style = document.getElementById('book-style-init').value;
+            const file = document.getElementById('book-file').files[0];
+            
+            const process = (data) => {
+                books.push({
+                    id: Date.now(), title, color, style, pdfData: data,
+                    width: 0.05 + Math.random()*0.04, height: 0.35 + Math.random()*0.05, depth: 0.25,
+                    notes: "", annotations: {}
+                });
+                layoutBooks();
+                toggleModal('add-book-modal');
+            };
+            if(file) {
+                const r = new FileReader();
+                r.onload = e => process(e.target.result);
+                r.readAsDataURL(file);
+            } else process(null);
+        }
+
+        function exportData() {
+            const safeBooks = books.map(b => ({...b, pdfData: b.pdfData}));
+            const d = JSON.stringify({ 
+                books: safeBooks, 
+                globalNotes, 
+                isNight,
+                stickyNotes, // Export sticky notes
+                audibleState: { 
+                    emotion: document.getElementById('tts-emotion')?.value 
+                }
+            });
+            const a = document.createElement('a');
+            a.href = "data:text/json;charset=utf-8," + encodeURIComponent(d);
+            a.download = "vibe_office_data.json";
+            a.click();
+        }
+
+        function importData(inp) {
+            const r = new FileReader();
+            r.onload = e => {
+                const d = JSON.parse(e.target.result);
+                books = d.books || [];
+                globalNotes = d.globalNotes || "";
+                if(d.isNight) toggleTimeOfDay(true);
+                
+                // Restore Sticky Notes
+                if(d.stickyNotes) {
+                    d.stickyNotes.forEach(note => createStickyNote(note));
+                }
+                
+                if(d.audibleState) {
+                    if(d.audibleState.emotion) document.getElementById('tts-emotion').value = d.audibleState.emotion;
+                }
+
+                layoutBooks();
+                toggleModal('data-modal');
+                alert("Imported!");
+            };
+            r.readAsText(inp.files[0]);
+        }
+
+        function toggleModal(id) { document.getElementById(id).classList.toggle('hidden'); }
+        function onWindowResize() { 
+            camera.aspect = window.innerWidth/window.innerHeight; 
+            camera.updateProjectionMatrix(); 
+            renderer.setSize(window.innerWidth, window.innerHeight); 
+        }
+        function animate() { 
+            requestAnimationFrame(animate); 
+            controls.update(); 
+            if(particleGroup) particleGroup.rotation.y += 0.0005;
+            animateSteam();
+            renderer.render(scene, camera); 
+        }
+        function updateClock() { document.getElementById('clock').innerText = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }
+
+        // Start
+        init();
+    </script>
+</body>
+</html>
